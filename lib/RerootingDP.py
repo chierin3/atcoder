@@ -1,24 +1,30 @@
 from typing import Callable
 from collections import deque
-mod = 998244353
 
 class Monoid():
-    count = 1
+    count = 0
+    dist = 0
 
 def merge(a:Monoid, b:Monoid) -> Monoid:
     c = Monoid()
-    c.count = a.count * (b.count + 1)
-    c.count %= mod
+    c.count = a.count + b.count
+    c.dist = a.dist + b.dist
+    return c
+
+def add_root(a:Monoid) -> Monoid:
+    c = Monoid()
+    c.count = a.count + 1
+    c.dist = a.dist + c.count
     return c
 
 class RerootingDP():
-    def __init__(self, N:int, e:Callable, op:Callable) -> None:
+    def __init__(self, N:int, e:Monoid, merge:Callable, add_root:Callable) -> None:
         self.N = N
         self.e = e
-        self.op = op
+        self.merge = merge
+        self.add_root = add_root
         self.tree = [[] for _ in range(N)]
         self.dp = [[] for _ in range(N)]
-        self.ans = [0] * N
 
     def add_edge(self, u:int, v:int) -> None:
         self.tree[u].append(v)
@@ -27,6 +33,12 @@ class RerootingDP():
     def build(self) -> None:
         self._dfs()
         self._bfs()
+    
+    def get(self, u:int) -> Monoid:
+        res = self.e()
+        for i, v in enumerate(self.tree[u]):
+            res = self.merge(res, self.dp[u][i])
+        return res
 
     def _dfs(self) -> None:
         stack = [(0, -1, -1)]
@@ -40,8 +52,8 @@ class RerootingDP():
                 for i, v in enumerate(self.tree[u]):
                     if v == p:
                         continue
-                    res = self.op(res, self.dp[u][i])
-                self.dp[p][id] = res
+                    res = self.merge(res, self.dp[u][i])
+                self.dp[p][id] = self.add_root(res)
             else:
                 visited[u] = True
                 stack.append((u, p, id))
@@ -62,25 +74,22 @@ class RerootingDP():
             dp_l = [self.e()] * (len(self.tree[u]) + 1)
             dp_r = [self.e()] * (len(self.tree[u]) + 1)
             for i in range(len(self.tree[u])):
-                dp_l[i + 1] = self.op(dp_l[i], self.dp[u][i])
+                dp_l[i + 1] = self.merge(dp_l[i], self.dp[u][i])
             for i in range(len(self.tree[u]) - 1, -1, -1):
-                dp_r[i] = self.op(dp_r[i + 1], self.dp[u][i])
-            self.ans[u] = dp_l[-1].count
+                dp_r[i] = self.merge(self.dp[u][i], dp_r[i + 1])
             for i, v in enumerate(self.tree[u]):
                 if v == p:
                     continue
-                dp_v = self.e()
-                dp_v.count = dp_l[i].count * dp_r[i + 1].count % mod
-                Q.append((v, u, dp_v))
+                dp_v = self.merge(dp_l[i], dp_r[i + 1])
+                Q.append((v, u, self.add_root(dp_v)))
 
-N, M = map(int,input().split())
-mod = M
-RDP = RerootingDP(N, Monoid, merge)
+N = int(input())
+RDP = RerootingDP(N, Monoid, merge, add_root)
 for _ in range(N - 1):
-    x, y = map(int,input().split())
-    x -= 1
-    y -= 1
-    RDP.add_edge(x, y)
+    u, v = map(int,input().split())
+    u -= 1
+    v -= 1
+    RDP.add_edge(u, v)
 RDP.build()
 for i in range(N):
-    print(RDP.ans[i])
+    print(RDP.get(i).dist)
